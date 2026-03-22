@@ -1,17 +1,65 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:mac_app/src/desktop/main/MainLayout.dart';
 import 'package:mac_app/src/mobile/main/MainLayout.dart';
 import 'package:mac_app/src/screens/AuthScreen.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+Future<void> _loadEnv() async {
+  if (!kIsWeb &&
+      (Platform.isMacOS || Platform.isWindows || Platform.isLinux)) {
+    final envFile = File('.env');
+    final localFile = File('.env.local');
+    if (envFile.existsSync()) {
+      dotenv.loadFromString(envString: envFile.readAsStringSync());
+      return;
+    }
+    if (localFile.existsSync()) {
+      dotenv.loadFromString(envString: localFile.readAsStringSync());
+      return;
+    }
+  }
+  await dotenv.load(fileName: '.env', isOptional: true);
+}
+
+String _supabaseUrl() {
+  const fromDefine = String.fromEnvironment('SUPABASE_URL', defaultValue: '');
+  if (fromDefine.isNotEmpty) return fromDefine;
+  return dotenv.maybeGet('SUPABASE_URL') ??
+      dotenv.maybeGet('supabase_url') ??
+      '';
+}
+
+String _supabaseAnonKey() {
+  const fromDefine =
+      String.fromEnvironment('SUPABASE_ANON_KEY', defaultValue: '');
+  if (fromDefine.isNotEmpty) return fromDefine;
+  return dotenv.maybeGet('SUPABASE_ANON_KEY') ??
+      dotenv.maybeGet('supabase_anon_key') ??
+      '';
+}
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  await _loadEnv();
+
+  final url = _supabaseUrl();
+  final anonKey = _supabaseAnonKey();
+  if (url.isEmpty || anonKey.isEmpty) {
+    throw StateError(
+      'Missing Supabase configuration. Add SUPABASE_URL and SUPABASE_ANON_KEY '
+      'to a root .env or .env.local file (see .env.example), or pass '
+      '--dart-define=SUPABASE_URL=... --dart-define=SUPABASE_ANON_KEY=...',
+    );
+  }
+
   await Supabase.initialize(
-    url: 'https://gvvcltszdcsabmwwpxeo.supabase.co',
-    anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd2dmNsdHN6ZGNzYWJtd3dweGVvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjkzNzM1NDksImV4cCI6MjA4NDk0OTU0OX0.8BSsWQoWjS5dEbWDCY8MU8RGsQ87SrVkU5u8vHrjmTA',
+    url: url,
+    anonKey: anonKey,
   );
 
   runApp(const MyApp());
